@@ -1,0 +1,11 @@
+## Interface: 120100, 120007
+## Title: DK Buff Alert
+## Notes: Warns when Festering Scythe or Lesser Ghoul buffs are missing while in combat.
+## Author: Claude
+## Version: 1.0
+## SavedVariables: DKBuffAlertDB
+## OptionalDeps: LibSharedMedia-3.0
+## IconTexture: 801266
+
+Core.lua
+Config.lua
