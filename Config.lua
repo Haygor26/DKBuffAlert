@@ -262,7 +262,22 @@ local function Build()
     soundLabel:SetPoint("TOPLEFT", LX, -470)
     soundLabel:SetText("Alert sound (click to select, |cff00ff00>|r to preview):")
 
-    BuildSoundList(panel, LX, -490, 720, 130)
+    BuildSoundList(panel, LX, -490, 360, 130)
+
+    ----------------------------------------------------------------------
+    -- Active in spec (right of the sound list)
+    ----------------------------------------------------------------------
+    MakeHeader(panel, "Active in spec", RX, -374)
+
+    local SPECS = { { 1, "Blood" }, { 2, "Frost" }, { 3, "Unholy" } }
+    widgets.specs = {}
+    for n, e in ipairs(SPECS) do
+        local idx, name = e[1], e[2]
+        widgets.specs[idx] = MakeCheck(panel, name, RX, -396 - (n - 1) * 24, function(v)
+            ns.DB.specs[idx] = v
+            ns.UpdateAll()
+        end)
+    end
 
     panel:Hide()
 end
@@ -295,6 +310,10 @@ function ns.RefreshConfig()
     widgets.ghoulEnable:SetChecked(g.enabled)
     SetSlider(widgets.interval, g.interval, 0.5)
     RefreshSoundRows()
+
+    for idx, cb in pairs(widgets.specs) do
+        cb:SetChecked(ns.DB.specs[idx] ~= false)
+    end
 end
 
 function ns.ToggleConfig()

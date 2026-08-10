@@ -48,6 +48,8 @@ local defaults = {
         interval  = 5,             -- seconds between repeats
         soundName = "Ready Check", -- selected sound (matched by name)
     },
+    -- Which DK specs run the alerts (spec index: 1=Blood, 2=Frost, 3=Unholy)
+    specs = { [1] = true, [2] = true, [3] = true },
     ghoulIcon = {
         enabled       = true,
         locked        = true,      -- false = edit mode (visible + draggable)
@@ -234,6 +236,13 @@ local function PlayerHasAura(match)
 end
 ns.PlayerHasAura = PlayerHasAura
 
+-- True if the alerts should run for the player's current spec.
+function ns.SpecActive()
+    local i = GetSpecialization and GetSpecialization()
+    if not i then return true end          -- unknown spec -> don't block
+    return ns.DB.specs[i] ~= false
+end
+
 --==========================================================================
 -- Festering Scythe alert texture
 --==========================================================================
@@ -309,6 +318,7 @@ function ns.UpdateScythe()
         scytheFrame:Show() -- edit mode: always visible
         return
     end
+    if not ns.SpecActive() then scytheFrame:Hide(); return end
     local missing = not PlayerHasAura(SCYTHE_MATCH)
     if UnitAffectingCombat("player") and missing then
         scytheFrame:Show()
@@ -410,6 +420,7 @@ function ns.UpdateGhoulIcon()
         ShowGhoulIcon(false)  -- edit mode: steady so it's easy to position
         return
     end
+    if not ns.SpecActive() then HideGhoulIcon(); return end
     local missing = not PlayerHasAura(GHOUL_MATCH)
     if UnitAffectingCombat("player") and missing then
         ShowGhoulIcon(true)   -- flashing alert
@@ -433,6 +444,7 @@ end
 function ns.UpdateGhoul()
     local c = ns.DB.ghoul
     local active = c.enabled
+        and ns.SpecActive()
         and UnitAffectingCombat("player")
         and (not PlayerHasAura(GHOUL_MATCH))
 
@@ -468,7 +480,25 @@ driver:RegisterEvent("PLAYER_LOGIN")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+driver:RegisterEvent("PLAYER_SPECIALIZATION_CHANGED")
 driver:RegisterUnitEvent("UNIT_AURA", "player")
+
+-- Throttled poll while in combat.
+--
+-- Event-only detection lags: the Blizzard Cooldown Manager updates the tracked
+-- item's .auraInstanceID inside its OWN UNIT_AURA handler, which may run AFTER
+-- ours. So reading the buff state synchronously at UNIT_AURA time can see a
+-- stale value (buff already up/down but the field not yet refreshed), leaving
+-- the texture lingering for ~1s until the next event re-evaluates. Polling the
+-- (cheap) Cooldown Manager every POLL_INTERVAL while in combat closes that gap.
+local POLL_INTERVAL = 0.05
+local pollAccum = 0
+local function OnPollUpdate(self, elapsed)
+    pollAccum = pollAccum + elapsed
+    if pollAccum < POLL_INTERVAL then return end
+    pollAccum = 0
+    if ns.DB then ns.UpdateAll() end
+end
 
 driver:SetScript("OnEvent", function(self, event)
     if event == "PLAYER_LOGIN" then
@@ -486,6 +516,16 @@ driver:SetScript("OnEvent", function(self, event)
         print("|cff00ff00DK Buff Alert|r loaded. Type |cffffff00/dkba|r to configure.")
     else
         if ns.DB then ns.UpdateAll() end
+    end
+
+    -- Run the poll only while in combat (when alerts can show); idle out of it.
+    if event ~= "PLAYER_LOGIN" then
+        if UnitAffectingCombat("player") then
+            pollAccum = 0
+            self:SetScript("OnUpdate", OnPollUpdate)
+        else
+            self:SetScript("OnUpdate", nil)
+        end
     end
 end)
 
